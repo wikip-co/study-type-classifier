@@ -232,6 +232,11 @@ def _extract_body_signal_window(body_text: str, *, max_chars: int = 3000) -> str
         return ""
     cutoff = _BODY_CUTOFF_RE.search(body_text)
     safe_body = body_text[: cutoff.start()] if cutoff else body_text
+    # Flattened PMC pages can spend the entire signal budget on affiliations.
+    # Require the article header, so a cited abstract cannot move the cutoff.
+    start = re.search(r"\bPMCID:\s*PMC\d+\s+PMID:\s*\d+\s+Abstract\b", safe_body[:16000], re.I)
+    if start:
+        safe_body = safe_body[start.end():]
     methods_match = _METHODS_HEADING_RE.search(safe_body)
     if methods_match:
         window = safe_body[methods_match.start() : methods_match.start() + max_chars]

@@ -16,3 +16,14 @@ def test_combined_preclinical_methods_are_mixed():
     result = classify_study_type(title="Plant extracts in zebrafish: an in vitro, in vivo and in silico study")
     assert result.scope == "mixed"
     assert classify_study_type(title="A study in rats in vivo").scope == "animal"
+
+
+def test_pmc_front_matter_does_not_hide_the_population():
+    header = "PMCID: PMC1234 PMID: 9876 Abstract "
+    intro = "Institution and affiliation. " * 180
+    result = classify_study_type(title="Systematic review of a dietary intervention",
+                                 body_text=intro+header+"Methods We included 12 trials in adult patients.")
+    assert result.scope == "human"
+    excluded = classify_study_type(title="Systematic review of a dietary intervention",
+                                   body_text="Introduction\nReferences\n"+header+"Methods Patients were included.")
+    assert excluded.scope == "unknown"
