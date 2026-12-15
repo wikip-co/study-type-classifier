@@ -1,0 +1,12 @@
+from study_type_classifier.classifier import classify_study_type
+
+
+def test_human_and_trial_plurals_in_review():
+    for value in ("humans", "randomized controlled trials", "clinical trials"):
+        assert classify_study_type(title="Systematic review of " + value).scope == "human"
+
+
+def test_prior_animal_evidence_should_not_make_a_human_review_animal_only():
+    result = classify_study_type(title="Systematic review of randomized controlled trials",
+                                 abstract="Previously tested in vitro and in animal studies, its effects in humans are unclear.")
+    assert result.scope == "mixed"

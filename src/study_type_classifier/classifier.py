@@ -149,8 +149,8 @@ DESIGN_PATTERNS: dict[StudyDesign, tuple[re.Pattern[str], ...]] = {
 # Scope detection patterns (for determining StudyScope)
 SCOPE_PATTERNS: dict[StudyScope, tuple[re.Pattern[str], ...]] = {
     StudyScope.HUMAN: (
-        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
-        re.compile(r"\bclinical\s+trial\b|\brandomi[sz]ed\s+controlled\s+trial\b|\bcohort\s+study\b|\bcase[\-\s]?control\b|\bcase\s+report\b", re.IGNORECASE),
+        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|humans|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
+        re.compile(r"\bclinical\s+trials?\b|\brandomi[sz]ed\s+controlled\s+trials?\b|\bcohort\s+study\b|\bcase[\-\s]?control\b|\bcase\s+report\b", re.IGNORECASE),
     ),
     StudyScope.ANIMAL: (
         re.compile(r"\b(?:mice|mouse|murine|rats?|rodents?|wistar|sprague[\-\s]?dawley|c57bl/6|balb/c|zebrafish|rabbits?|hamsters?|porcine|animal\s+models?|animal\s+studies)\b", re.IGNORECASE),
