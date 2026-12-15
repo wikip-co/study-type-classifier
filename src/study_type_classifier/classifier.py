@@ -356,6 +356,12 @@ def _detect_scope(
                     )
                     break
 
+    # Explicitly combined preclinical methods in the title outrank a single
+    # winning design. In vivo alone does not establish the species.
+    if (chosen_design in {StudyDesign.IN_VIVO_ANIMAL, StudyDesign.IN_VITRO_CELL, StudyDesign.COMPUTATIONAL}
+            and len(set(re.findall(r"\bin (vitro|vivo|silico)\b", title.lower()))) >= 2):
+        return StudyScope.MIXED, scope_evidence
+
     # Primary designs imply scope directly when not mixed
     if chosen_design in HUMAN_CLINICAL_DESIGNS:
         if scope_scores.get(StudyScope.ANIMAL, 0.0) >= 4.0 and scope_scores.get(StudyScope.HUMAN, 0.0) < 4.0:

@@ -10,3 +10,9 @@ def test_prior_animal_evidence_should_not_make_a_human_review_animal_only():
     result = classify_study_type(title="Systematic review of randomized controlled trials",
                                  abstract="Previously tested in vitro and in animal studies, its effects in humans are unclear.")
     assert result.scope == "mixed"
+
+
+def test_combined_preclinical_methods_are_mixed():
+    result = classify_study_type(title="Plant extracts in zebrafish: an in vitro, in vivo and in silico study")
+    assert result.scope == "mixed"
+    assert classify_study_type(title="A study in rats in vivo").scope == "animal"
