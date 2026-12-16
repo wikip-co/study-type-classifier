@@ -34,3 +34,22 @@ def test_review_exclusions_do_not_define_subjects():
                                  abstract="We assessed human studies. We excluded non-human, topical or in vitro studies.")
     assert result.scope == "human"
     assert classify_study_type(title="Treatment in animals with cancer: a systematic review").scope == "animal"
+
+
+def test_mixed_review_experiments():
+    record = classify_study_type(title="A systematic review of plant extracts",
+                                 abstract="Clinical, in vivo, and in vitro studies were gathered.")
+    assert record.scope == "mixed"
+    record = classify_study_type(title="In vitro studies: a systematic review",
+                                 abstract="In vitro and in vitro studies were gathered.")
+    assert record.scope == "cell"
+
+
+def test_mixed_review_table_before_references():
+    title = "Dietary studies: a systematic review"
+    start = "Background. " * 400
+    evidence = "In vitro data and clinical trials in human participants were included."
+    assert classify_study_type(title=title, body_text=start + evidence).scope == "mixed"
+    assert classify_study_type(title=title, body_text=start + "## References " + evidence).scope == "unknown"
+    excluded = "In vitro studies were excluded. Clinical trials in human participants were included."
+    assert classify_study_type(title=title, body_text=start + excluded).scope != "mixed"

@@ -365,6 +365,13 @@ def _detect_scope(
                     )
                     break
 
+    # Reviews can include cell experiments alongside clinical or in vivo work.
+    if chosen_design in REVIEW_DESIGNS and re.search(
+        r"\b(?:clinical,?\s+)?in (vitro|vivo),?\s+(?:and\s+)?in (?!\1)(?:vivo|vitro)\b",
+        title + " " + abstract_clean, re.I
+    ):
+        return StudyScope.MIXED, scope_evidence
+
     # Explicitly combined preclinical methods in the title outrank a single
     # winning design. In vivo alone does not establish the species.
     if (chosen_design in {StudyDesign.IN_VIVO_ANIMAL, StudyDesign.IN_VITRO_CELL, StudyDesign.COMPUTATIONAL}
@@ -467,7 +474,10 @@ def classify_study_type(
         ev.field == "publication_types" and ev.signal in {str(d) for d in HUMAN_CLINICAL_DESIGNS}
         for ev in evidence
     )
-    if not has_human_pub_type:
+    review_in_title = any(
+        ev.field == "title" and ev.signal in REVIEW_DESIGNS for ev in evidence
+    )
+    if not has_human_pub_type and not review_in_title:
         title_is_animal = any(
             ev.field == "title" and ev.signal == str(StudyDesign.IN_VIVO_ANIMAL) for ev in evidence
         )
@@ -482,7 +492,8 @@ def classify_study_type(
     # If a study combines both in vivo animal and in vitro cell experiments (very common in pharmacology),
     # prefer in vivo animal over in vitro cell when both are present at similar strength.
     if (
-        scores.get(StudyDesign.IN_VIVO_ANIMAL, 0.0) >= WEIGHT_ABSTRACT
+        not review_in_title
+        and scores.get(StudyDesign.IN_VIVO_ANIMAL, 0.0) >= WEIGHT_ABSTRACT
         and scores.get(StudyDesign.IN_VITRO_CELL, 0.0) >= WEIGHT_ABSTRACT
         and scores[StudyDesign.IN_VIVO_ANIMAL] >= scores[StudyDesign.IN_VITRO_CELL] - 2.5
     ):
@@ -503,6 +514,16 @@ def classify_study_type(
         raw_conf = 0.40 + min(0.45, top_score / 18.0) + min(0.14, margin / 15.0)
         confidence = round(min(0.99, max(0.35, raw_conf)), 3)
 
+    # A review can summarize trials in tables far beyond the methods window.
+    # Only promote to mixed when both types are explicit before the bibliography.
+    review_body = ""
+    if chosen in REVIEW_DESIGNS:
+        review_body = re.split(r"(?:#{1,5}\s+|[.?!]\s+|\n)(?:References|Bibliography)\b",
+                               (body_text or "")[:100000], maxsplit=1, flags=re.I)[0]
+        review_body = " ".join(
+            sentence for sentence in re.split(r"[.?!\n]", review_body)
+            if not re.search(r"\b(?:exclud(?:e[ds]?|ing)|exclusion|not included)\b", sentence, re.I)
+        )
     scope, scope_evidence = _detect_scope(
         title=clean_title,
         abstract_clean=clean_abstract,
@@ -510,6 +531,15 @@ def classify_study_type(
         body_clean=clean_body,
         chosen_design=chosen,
     )
+
+    if scope in {StudyScope.UNKNOWN, StudyScope.CELL} and review_body:
+        clinical = re.search(r"\b(?:randomi[sz]ed controlled clinical trials?|clinical trials? in human participants)\b",
+                             review_body, re.I)
+        lab = re.search(r"\b(?:in vitro|ex vivo)\b", review_body, re.I)
+        if clinical and lab:
+            scope = StudyScope.MIXED
+            for match in (clinical, lab):
+                scope_evidence.append(EvidenceMatch("body", "scope:mixed", match.group(), 1.0))
 
     # Guard: if chosen is a human clinical design from weak text only, yet MeSH/title says animal-only, reclassify
     if (
