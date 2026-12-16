@@ -149,11 +149,11 @@ DESIGN_PATTERNS: dict[StudyDesign, tuple[re.Pattern[str], ...]] = {
 # Scope detection patterns (for determining StudyScope)
 SCOPE_PATTERNS: dict[StudyScope, tuple[re.Pattern[str], ...]] = {
     StudyScope.HUMAN: (
-        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
-        re.compile(r"\bclinical\s+trial\b|\brandomi[sz]ed\s+controlled\s+trial\b|\bcohort\s+study\b|\bcase[\-\s]?control\b|\bcase\s+report\b", re.IGNORECASE),
+        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|humans|human\s+studies|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
+        re.compile(r"\bclinical\s+trials?\b|\brandomi[sz]ed\s+controlled\s+trials?\b|\bcohort\s+study\b|\bcase[\-\s]?control\b|\bcase\s+report\b", re.IGNORECASE),
     ),
     StudyScope.ANIMAL: (
-        re.compile(r"\b(?:mice|mouse|murine|rats?|rodents?|wistar|sprague[\-\s]?dawley|c57bl/6|balb/c|zebrafish|rabbits?|hamsters?|porcine|animal\s+models?|animal\s+studies)\b", re.IGNORECASE),
+        re.compile(r"\b(?:mice|mouse|murine|rats?|rodents?|wistar|sprague[\-\s]?dawley|c57bl/6|balb/c|zebrafish|rabbits?|hamsters?|porcine|in animals|animal\s+models?|animal\s+studies)\b", re.IGNORECASE),
     ),
     StudyScope.CELL: (
         re.compile(r"\b(?:in\s+vitro|cell\s+line(?:s)?|cell\s+culture(?:s)?|cultured\s+cells?|hepg2|hela|mcf[\-\s]?7|raw\s*264\.7|caco[\-\s]?2|sh[\-\s]?sy5y|hek293)\b", re.IGNORECASE),
@@ -232,6 +232,11 @@ def _extract_body_signal_window(body_text: str, *, max_chars: int = 3000) -> str
         return ""
     cutoff = _BODY_CUTOFF_RE.search(body_text)
     safe_body = body_text[: cutoff.start()] if cutoff else body_text
+    # Flattened PMC pages can spend the entire signal budget on affiliations.
+    # Require the article header, so a cited abstract cannot move the cutoff.
+    start = re.search(r"\bPMCID:\s*PMC\d+\s+PMID:\s*\d+\s+Abstract\b", safe_body[:16000], re.I)
+    if start:
+        safe_body = safe_body[start.end():]
     methods_match = _METHODS_HEADING_RE.search(safe_body)
     if methods_match:
         window = safe_body[methods_match.start() : methods_match.start() + max_chars]
@@ -346,6 +351,10 @@ def _detect_scope(
     ):
         if not text:
             continue
+        # Exclusion criteria describe populations the review did not study.
+        if chosen_design in REVIEW_DESIGNS:
+            text = re.sub(r"\bexcluded\s+(?:(?:non-human|human|animal|in vitro|disease-focused|topical|and|or)[, ]+){1,9}studies\b", " ", text, flags=re.I)
+            text = re.sub(r"\b(?:in vitro|animal|human) studies were excluded\b", " ", text, flags=re.I)
         for scope, patterns in SCOPE_PATTERNS.items():
             for pattern in patterns:
                 match = pattern.search(text)
@@ -355,6 +364,19 @@ def _detect_scope(
                         EvidenceMatch(field_name, f"scope:{scope}", match.group(0), weight)
                     )
                     break
+
+    # Reviews can include cell experiments alongside clinical or in vivo work.
+    if chosen_design in REVIEW_DESIGNS and re.search(
+        r"\b(?:clinical,?\s+)?in (vitro|vivo),?\s+(?:and\s+)?in (?!\1)(?:vivo|vitro)\b",
+        title + " " + abstract_clean, re.I
+    ):
+        return StudyScope.MIXED, scope_evidence
+
+    # Explicitly combined preclinical methods in the title outrank a single
+    # winning design. In vivo alone does not establish the species.
+    if (chosen_design in {StudyDesign.IN_VIVO_ANIMAL, StudyDesign.IN_VITRO_CELL, StudyDesign.COMPUTATIONAL}
+            and len(set(re.findall(r"\bin (vitro|vivo|silico)\b", title.lower()))) >= 2):
+        return StudyScope.MIXED, scope_evidence
 
     # Primary designs imply scope directly when not mixed
     if chosen_design in HUMAN_CLINICAL_DESIGNS:
@@ -452,7 +474,10 @@ def classify_study_type(
         ev.field == "publication_types" and ev.signal in {str(d) for d in HUMAN_CLINICAL_DESIGNS}
         for ev in evidence
     )
-    if not has_human_pub_type:
+    review_in_title = any(
+        ev.field == "title" and ev.signal in REVIEW_DESIGNS for ev in evidence
+    )
+    if not has_human_pub_type and not review_in_title:
         title_is_animal = any(
             ev.field == "title" and ev.signal == str(StudyDesign.IN_VIVO_ANIMAL) for ev in evidence
         )
@@ -467,7 +492,8 @@ def classify_study_type(
     # If a study combines both in vivo animal and in vitro cell experiments (very common in pharmacology),
     # prefer in vivo animal over in vitro cell when both are present at similar strength.
     if (
-        scores.get(StudyDesign.IN_VIVO_ANIMAL, 0.0) >= WEIGHT_ABSTRACT
+        not review_in_title
+        and scores.get(StudyDesign.IN_VIVO_ANIMAL, 0.0) >= WEIGHT_ABSTRACT
         and scores.get(StudyDesign.IN_VITRO_CELL, 0.0) >= WEIGHT_ABSTRACT
         and scores[StudyDesign.IN_VIVO_ANIMAL] >= scores[StudyDesign.IN_VITRO_CELL] - 2.5
     ):
@@ -488,6 +514,16 @@ def classify_study_type(
         raw_conf = 0.40 + min(0.45, top_score / 18.0) + min(0.14, margin / 15.0)
         confidence = round(min(0.99, max(0.35, raw_conf)), 3)
 
+    # A review can summarize trials in tables far beyond the methods window.
+    # Only promote to mixed when both types are explicit before the bibliography.
+    review_body = ""
+    if chosen in REVIEW_DESIGNS:
+        review_body = re.split(r"(?:#{1,5}\s+|[.?!]\s+|\n)(?:References|Bibliography)\b",
+                               (body_text or "")[:100000], maxsplit=1, flags=re.I)[0]
+        review_body = " ".join(
+            sentence for sentence in re.split(r"[.?!\n]", review_body)
+            if not re.search(r"\b(?:exclud(?:e[ds]?|ing)|exclusion|not included)\b", sentence, re.I)
+        )
     scope, scope_evidence = _detect_scope(
         title=clean_title,
         abstract_clean=clean_abstract,
@@ -495,6 +531,15 @@ def classify_study_type(
         body_clean=clean_body,
         chosen_design=chosen,
     )
+
+    if scope in {StudyScope.UNKNOWN, StudyScope.CELL} and review_body:
+        clinical = re.search(r"\b(?:randomi[sz]ed controlled clinical trials?|clinical trials? in human participants)\b",
+                             review_body, re.I)
+        lab = re.search(r"\b(?:in vitro|ex vivo)\b", review_body, re.I)
+        if clinical and lab:
+            scope = StudyScope.MIXED
+            for match in (clinical, lab):
+                scope_evidence.append(EvidenceMatch("body", "scope:mixed", match.group(), 1.0))
 
     # Guard: if chosen is a human clinical design from weak text only, yet MeSH/title says animal-only, reclassify
     if (
