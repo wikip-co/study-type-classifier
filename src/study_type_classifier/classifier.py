@@ -149,11 +149,11 @@ DESIGN_PATTERNS: dict[StudyDesign, tuple[re.Pattern[str], ...]] = {
 # Scope detection patterns (for determining StudyScope)
 SCOPE_PATTERNS: dict[StudyScope, tuple[re.Pattern[str], ...]] = {
     StudyScope.HUMAN: (
-        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|humans|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
+        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|humans|human\s+studies|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
         re.compile(r"\bclinical\s+trials?\b|\brandomi[sz]ed\s+controlled\s+trials?\b|\bcohort\s+study\b|\bcase[\-\s]?control\b|\bcase\s+report\b", re.IGNORECASE),
     ),
     StudyScope.ANIMAL: (
-        re.compile(r"\b(?:mice|mouse|murine|rats?|rodents?|wistar|sprague[\-\s]?dawley|c57bl/6|balb/c|zebrafish|rabbits?|hamsters?|porcine|animal\s+models?|animal\s+studies)\b", re.IGNORECASE),
+        re.compile(r"\b(?:mice|mouse|murine|rats?|rodents?|wistar|sprague[\-\s]?dawley|c57bl/6|balb/c|zebrafish|rabbits?|hamsters?|porcine|in animals|animal\s+models?|animal\s+studies)\b", re.IGNORECASE),
     ),
     StudyScope.CELL: (
         re.compile(r"\b(?:in\s+vitro|cell\s+line(?:s)?|cell\s+culture(?:s)?|cultured\s+cells?|hepg2|hela|mcf[\-\s]?7|raw\s*264\.7|caco[\-\s]?2|sh[\-\s]?sy5y|hek293)\b", re.IGNORECASE),
@@ -351,6 +351,10 @@ def _detect_scope(
     ):
         if not text:
             continue
+        # Exclusion criteria describe populations the review did not study.
+        if chosen_design in REVIEW_DESIGNS:
+            text = re.sub(r"\bexcluded\s+(?:(?:non-human|human|animal|in vitro|disease-focused|topical|and|or)[, ]+){1,9}studies\b", " ", text, flags=re.I)
+            text = re.sub(r"\b(?:in vitro|animal|human) studies were excluded\b", " ", text, flags=re.I)
         for scope, patterns in SCOPE_PATTERNS.items():
             for pattern in patterns:
                 match = pattern.search(text)

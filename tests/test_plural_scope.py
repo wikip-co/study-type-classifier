@@ -27,3 +27,10 @@ def test_pmc_front_matter_does_not_hide_the_population():
     excluded = classify_study_type(title="Systematic review of a dietary intervention",
                                    body_text="Introduction\nReferences\n"+header+"Methods Patients were included.")
     assert excluded.scope == "unknown"
+
+
+def test_review_exclusions_do_not_define_subjects():
+    result = classify_study_type(title="Diet and skin ageing: a systematic review",
+                                 abstract="We assessed human studies. We excluded non-human, topical or in vitro studies.")
+    assert result.scope == "human"
+    assert classify_study_type(title="Treatment in animals with cancer: a systematic review").scope == "animal"
