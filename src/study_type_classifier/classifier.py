@@ -514,6 +514,26 @@ def classify_study_type(
         raw_conf = 0.40 + min(0.45, top_score / 18.0) + min(0.14, margin / 15.0)
         confidence = round(min(0.99, max(0.35, raw_conf)), 3)
 
+    # A docking component can accompany a primary cell experiment. Require a
+    # title naming the cell line and actual treatment of that line in the abstract.
+    if chosen == StudyDesign.COMPUTATIONAL:
+        line = re.search(
+            r"\b(hepg2|hela|mcf[- ]?7|caco[- ]?2|hek293|a549) "
+            r"(?:(?:human|breast|liver|lung|colon|cancer|tumou?r|carcinoma) ){1,4}cells\b",
+            clean_title, re.I,
+        )
+        if line and not re.search(r"\b(?:in silico|computational|molecular docking)\b", clean_title, re.I):
+            treated = re.search(
+                r"\b" + re.escape(line[1]) + r" (?:human )?"
+                r"(?:(?:breast|liver|lung|colon|cancer|tumou?r|carcinoma) ){0,3}cells "
+                r"were (?:treated with|exposed to|incubated with)\b",
+                clean_abstract, re.I,
+            )
+            if treated:
+                chosen = StudyDesign.IN_VITRO_CELL
+                confidence = min(confidence, 0.80)
+                evidence.append(EvidenceMatch("abstract", str(chosen), treated[0], WEIGHT_ABSTRACT))
+
     # A review can summarize trials in tables far beyond the methods window.
     # Only promote to mixed when both types are explicit before the bibliography.
     review_body = ""
