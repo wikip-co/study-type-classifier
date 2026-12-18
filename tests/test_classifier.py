@@ -114,3 +114,17 @@ def test_is_specific_study_type_helper() -> None:
     assert is_specific_study_type("Article") is False
     assert is_specific_study_type("") is False
     assert is_specific_study_type(None) is False
+
+
+def test_explicit_cell_experiment_despite_secondary_docking():
+    title = "Changes in MCF7 human breast cancer cells"
+    supplementary = " In silico analysis was conducted."
+    study = "MCF7 breast cancer cells were treated with the combination."
+    result = classify_study_type(title=title, abstract=study + supplementary)
+    assert result.scope == StudyScope.CELL
+    assert result.design == StudyDesign.IN_VITRO_CELL
+    assert any("treated with" in match.matched_text for match in result.evidence)
+    for description in ("", "MCF7 human breast cancer cells were not treated.",
+                        "Other cell lines were treated with the combination."):
+        result = classify_study_type(title=title, abstract=description + supplementary)
+        assert result.scope == StudyScope.COMPUTATIONAL
