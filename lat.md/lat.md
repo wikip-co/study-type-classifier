@@ -13,3 +13,11 @@ Start at [[src/study_type_classifier/classifier.py#classify_study_type]]. See th
 Compare the title, abstract and publication type signals. Check whether a change turns a methods description into a finding.
 
 Follow [[tests/test_classifier.py]] for the corresponding check or workflow.
+
+## Explore
+
+Trace one operation across the commands and the component diagrams.
+
+- [[operation|Distinguish design from scope]]
+- [[diagrams|Architecture and behavior]]
+- [All components](https://wikip-co.github.io/wikip-research-project/repositories/)
