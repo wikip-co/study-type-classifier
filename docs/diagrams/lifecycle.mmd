@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Received
+    Received --> Scoring : Valid record
+    Received --> Rejected : Malformed input
+    Scoring --> Ranked : Combine signals
+    Ranked --> Specific : Design supported
+    Ranked --> Fallback : Limited evidence
+    Specific --> Classified : Add scope
+    Fallback --> Classified : Add scope
