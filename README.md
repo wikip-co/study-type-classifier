@@ -1,5 +1,7 @@
 # study-type-classifier
 
+[Component guide](lat.md/lat.md) · [Research handbook](https://wikip-co.github.io/wikip-research-project/)
+
 [Architecture, commands, modules and behavior diagrams](docs/diagrams/README.md)
 
 Standalone, zero-dependency Python library and CLI for classifying biomedical and scientific study types (design + organism/population scope + confidence + matched evidence).

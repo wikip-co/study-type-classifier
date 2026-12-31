@@ -7,3 +7,6 @@ build/
 .ruff_cache/
 .pytest_cache/
 out/
+
+/lat.md/.cache/
+/.lat-build/
