@@ -8,8 +8,8 @@
   "lat.md/diagrams.md": "feb8d2b6707f32bbf5258e09696aa3bce48a1ec08ee35aab605efec48c0a2cc0",
   "lat.md/lat.md": "b1a5d4d49c13717bbfc2d2380f7dec60698e726199cf8086aba7b908b945bc27",
   "lat.md/operation.md": "02d29e0e96eeca7a5472acd67f4e3220dca627ada67e9ae47ab1c0e37409e303",
-  "src/study_type_classifier/classifier.py": "ae88f4557e056a15ba1b576ff950ccf0078099f42936992d606a2e84877a312c",
-  "src/study_type_classifier/cli.py": "635adc080a6a18c2320f10e0c799a920b16009967b01ec5090870532e6c30f2e",
+  "src/study_type_classifier/classifier.py": "dbde9ae2f81d61ca3b43690ea2f2696895cb7de9bbecfb387348b1f568bd5c57",
+  "src/study_type_classifier/cli.py": "3f5099e0c64769c44ebb410fe64ed2f1a4a91ade7f50251b6f366eab8635b34d",
   "tests/test_classifier.py": "192426337a75cf6aebf5c56bcd82f91080befb1f1aa39410bc8ee8b132c506ee",
   "tests/test_plural_scope.py": "661edf603e463f6d36baf828ea4e1b2234e6ba54ad2c6aa7a4f423220255a1cf"
 }

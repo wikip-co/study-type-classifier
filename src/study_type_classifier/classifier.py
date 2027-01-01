@@ -33,6 +33,7 @@ _FUTURE_OR_PRIOR_CONTEXT_RE = re.compile(
     r"|recent\s+(?:meta[\-\s]?analyses|systematic\s+reviews?)\s+(?:have\s+)?(?:shown|reported|suggested|found)"
     r"|in\s+contrast\s+to\s+previous"
     r"|consistent\s+with\s+previous"
+    r"|[A-Z][A-Za-z\-]+\s+et\s+al\.\s*(?:\(\d{4}[a-z]?\)\s*)?(?:performed|conducted|reported|showed|demonstrated|found|observed|evaluated|investigated|described|published|completed|carried\s+out|assessed|examined|reviewed)"
     r")\b",
     re.IGNORECASE,
 )
@@ -46,15 +47,41 @@ _FALSE_REVIEW_RE = re.compile(
 
 # Split body before references / bibliography / discussion so cited studies are never matched
 _BODY_CUTOFF_RE = re.compile(
-    r"(?:^|\n)\s*(?:#{1,4}\s*)?(?:references|bibliography|discussion|acknowledgements?|funding|conflicts?\s+of\s+interest)\b",
+    r"(?:^|\n)\s*(?:#{1,6}\s*)?(?:references|bibliography|discussion|acknowledgements?|funding|conflicts?\s+of\s+interest)\b",
     re.IGNORECASE,
 )
+_INLINE_REF_CUTOFF_RE = re.compile(
+    r"(?:"
+    r"#{1,6}\s+(?:references|bibliography)\b"
+    r"|(?:[.?!]\s+)(?:References|REFERENCES|Bibliography|BIBLIOGRAPHY)\b"
+    r"|\b(?:References|REFERENCES|Bibliography|BIBLIOGRAPHY)\s+(?:\[?1\]?[.)]?\s+[A-Z])"
+    r")"
+)
 _METHODS_HEADING_RE = re.compile(
-    r"(?:^|\n)\s*(?:#{1,4}\s*)?(?:materials?\s+and\s+methods?|methods?|study\s+design|experimental\s+design)\b",
+    r"(?:^|\n)\s*(?:#{1,6}\s*)?(?:materials?\s+and\s+methods?|methods?|study\s+design|experimental\s+design)\b",
     re.IGNORECASE,
 )
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_ABBREV_END_RE = re.compile(
+    r"(?:\b(?:et\s+al|e\.g|i\.e|vs|dr|mr|mrs|ms|prof|fig|figs|no|vol|approx|cf|etc|st))\.$",
+    re.IGNORECASE,
+)
+
+_RCT_MODIFIER = (
+    r"(?:"
+    r"(?:double|single|triple|quadruple|assessor|investigator|observer|participant)[\-\s]?(?:blind(?:ed)?|masked)"
+    r"|open[\-\s]?label|unblinded|blinded"
+    r"|(?:placebo|active|sham|vehicle|waitlist|usual[\-\s]?care)[\-\s]?controlled"
+    r"|crossover|cross[\-\s]?over|parallel(?:[\-\s]?(?:group|arm))?"
+    r"|multi[\-\s]?cent(?:er|re)|single[\-\s]?cent(?:er|re)"
+    r"|cluster|factorial|pragmatic|adaptive|pilot|feasibility|prospective"
+    r"|phase\s+(?:i{1,3}v?|[1-4][ab]?)"
+    r"|(?:two|three|four|\d+)[\-\s]?arm"
+    r"|dose[\-\s]?(?:ranging|finding|escalation)"
+    r"|controlled|clinical|intervention(?:al)?|comparative|and"
+    r")"
+)
 
 # Ordered regex rules per design
 DESIGN_PATTERNS: dict[StudyDesign, tuple[re.Pattern[str], ...]] = {
@@ -88,8 +115,11 @@ DESIGN_PATTERNS: dict[StudyDesign, tuple[re.Pattern[str], ...]] = {
         re.compile(r"\bmini[\-\s]?review\b", re.IGNORECASE),
     ),
     StudyDesign.RANDOMIZED_CONTROLLED_TRIAL: (
-        re.compile(r"\brandomi[sz]ed[\s,]+(?:double[\-\s]?blind|single[\-\s]?blind|triple[\-\s]?blind|open[\-\s]?label|placebo[\-\s]?controlled|crossover|parallel[\-\s]?group)?[\s,]*(?:controlled\s+)?(?:clinical\s+)?trial\b", re.IGNORECASE),
-        re.compile(r"\brandomi[sz]ed\s+controlled\s+trial\b", re.IGNORECASE),
+        re.compile(
+            rf"(?<!non-)(?<!non\s)(?<!quasi-)(?<!quasi\s)\brandomi[sz]ed(?:[\s,]+{_RCT_MODIFIER}){{0,6}}[\s,]+trial\b",
+            re.IGNORECASE,
+        ),
+        re.compile(r"(?<!non-)(?<!non\s)\brandomi[sz]ed\s+controlled\s+trial\b", re.IGNORECASE),
         re.compile(r"\bdouble[\-\s]?blind(?:ed)?[\s,]+placebo[\-\s]?controlled\s+(?:trial|study)\b", re.IGNORECASE),
         re.compile(r"\b(?:an?|this)\s+rct\b", re.IGNORECASE),
     ),
@@ -147,9 +177,11 @@ DESIGN_PATTERNS: dict[StudyDesign, tuple[re.Pattern[str], ...]] = {
 }
 
 # Scope detection patterns (for determining StudyScope)
+_AMBIGUOUS_HUMAN_SCOPE_RE = re.compile(r"\b(?:adults?|subjects?)\b", re.IGNORECASE)
+
 SCOPE_PATTERNS: dict[StudyScope, tuple[re.Pattern[str], ...]] = {
     StudyScope.HUMAN: (
-        re.compile(r"\b(?:patients?|participants?|volunteers?|subjects?|adults?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|humans|human\s+studies|human\s+subjects?|healthy\s+adults?)\b", re.IGNORECASE),
+        re.compile(r"\b(?:patients?|participants?|volunteers?|children|infants?|pregnant\s+women|elderly|men\s+and\s+women|humans|human\s+studies|human\s+subjects?)\b", re.IGNORECASE),
         re.compile(r"\bclinical\s+trials?\b|\brandomi[sz]ed\s+controlled\s+trials?\b|\bcohort\s+study\b|\bcase[\-\s]?control\b|\bcase\s+report\b", re.IGNORECASE),
     ),
     StudyScope.ANIMAL: (
@@ -211,15 +243,29 @@ REVIEW_DESIGNS = frozenset(
 )
 
 
+def _split_sentences(text: str) -> list[str]:
+    """Split text into sentences while protecting common scholarly abbreviations."""
+    sentences: list[str] = []
+    start = 0
+    for match in _SENTENCE_SPLIT_RE.finditer(text):
+        if "\n" not in match.group(0) and _ABBREV_END_RE.search(text[start : match.start()]):
+            continue
+        chunk = text[start : match.start()].strip()
+        if chunk:
+            sentences.append(chunk)
+        start = match.end()
+    tail = text[start:].strip()
+    if tail:
+        sentences.append(tail)
+    return sentences
+
+
 def _filter_non_target_sentences(text: str) -> str:
     """Remove sentences that clearly discuss prior or future studies rather than this paper."""
     if not text:
         return ""
     cleaned_sentences: list[str] = []
-    for sentence in _SENTENCE_SPLIT_RE.split(text):
-        stripped = sentence.strip()
-        if not stripped:
-            continue
+    for stripped in _split_sentences(text):
         if _FUTURE_OR_PRIOR_CONTEXT_RE.search(stripped):
             continue
         cleaned_sentences.append(_FALSE_REVIEW_RE.sub(" ", stripped))
@@ -230,8 +276,8 @@ def _extract_body_signal_window(body_text: str, *, max_chars: int = 3000) -> str
     """Extract only safe non-reference body text (preferring Methods section when present)."""
     if not body_text or not body_text.strip():
         return ""
-    cutoff = _BODY_CUTOFF_RE.search(body_text)
-    safe_body = body_text[: cutoff.start()] if cutoff else body_text
+    cutoffs = [m.start() for m in (_BODY_CUTOFF_RE.search(body_text), _INLINE_REF_CUTOFF_RE.search(body_text)) if m]
+    safe_body = body_text[: min(cutoffs)] if cutoffs else body_text
     # Flattened PMC pages can spend the entire signal budget on affiliations.
     # Require the article header, so a cited abstract cannot move the cutoff.
     start = re.search(r"\bPMCID:\s*PMC\d+\s+PMID:\s*\d+\s+Abstract\b", safe_body[:16000], re.I)
@@ -356,14 +402,28 @@ def _detect_scope(
             text = re.sub(r"\bexcluded\s+(?:(?:non-human|human|animal|in vitro|disease-focused|topical|and|or)[, ]+){1,9}studies\b", " ", text, flags=re.I)
             text = re.sub(r"\b(?:in vitro|animal|human) studies were excluded\b", " ", text, flags=re.I)
         for scope, patterns in SCOPE_PATTERNS.items():
+            matched_obj: re.Match[str] | None = None
             for pattern in patterns:
                 match = pattern.search(text)
                 if match:
-                    scope_scores[scope] = scope_scores.get(scope, 0.0) + weight
-                    scope_evidence.append(
-                        EvidenceMatch(field_name, f"scope:{scope}", match.group(0), weight)
-                    )
+                    matched_obj = match
                     break
+            if matched_obj is None and scope == StudyScope.HUMAN:
+                # Only treat "adult(s)" / "subject(s)" as human-scope cues in sentences
+                # that do not contain animal species cues (e.g. "Adult Male Wistar Rats").
+                animal_patterns = SCOPE_PATTERNS[StudyScope.ANIMAL]
+                for sentence in _split_sentences(text):
+                    if any(ap.search(sentence) for ap in animal_patterns):
+                        continue
+                    ambig = _AMBIGUOUS_HUMAN_SCOPE_RE.search(sentence)
+                    if ambig:
+                        matched_obj = ambig
+                        break
+            if matched_obj is not None:
+                scope_scores[scope] = scope_scores.get(scope, 0.0) + weight
+                scope_evidence.append(
+                    EvidenceMatch(field_name, f"scope:{scope}", matched_obj.group(0), weight)
+                )
 
     # Reviews can include cell experiments alongside clinical or in vivo work.
     if chosen_design in REVIEW_DESIGNS and re.search(
@@ -398,8 +458,11 @@ def _detect_scope(
     # For reviews / generic research articles, detect mixed evidence when multiple scopes are strongly present
     strong_scopes = [s for s, val in scope_scores.items() if val >= 2.5]
     if len(strong_scopes) >= 2 and (
-        StudyScope.HUMAN in strong_scopes
-        and (StudyScope.ANIMAL in strong_scopes or StudyScope.CELL in strong_scopes)
+        (
+            StudyScope.HUMAN in strong_scopes
+            and (StudyScope.ANIMAL in strong_scopes or StudyScope.CELL in strong_scopes)
+        )
+        or (StudyScope.ANIMAL in strong_scopes and StudyScope.CELL in strong_scopes)
     ):
         return StudyScope.MIXED, scope_evidence
 
@@ -466,17 +529,36 @@ def classify_study_type(
                 scores[specific_obs] = scores[specific_obs] + generic_obs_score
 
     # If a paper is explicitly a study protocol in title/abstract, boost protocol over the trial it describes
-    if scores.get(StudyDesign.STUDY_PROTOCOL, 0.0) >= WEIGHT_ABSTRACT:
+    is_protocol = scores.get(StudyDesign.STUDY_PROTOCOL, 0.0) >= WEIGHT_ABSTRACT
+    if is_protocol:
         scores[StudyDesign.STUDY_PROTOCOL] += 10.0
+
+    # Explicit review signals in the title (e.g. "Berberine in Adult Male Wistar Rats: A Systematic Review")
+    # take precedence over primary animal/cell species cues unless the paper is a study protocol.
+    title_review_designs = {
+        StudyDesign(ev.signal)
+        for ev in evidence
+        if ev.field == "title" and ev.signal in REVIEW_DESIGNS
+    }
+    review_in_title = bool(title_review_designs)
+    if review_in_title and not is_protocol:
+        for rev_design in title_review_designs:
+            scores[rev_design] = scores.get(rev_design, 0.0) + WEIGHT_TITLE
+        if (
+            StudyDesign.SYSTEMATIC_REVIEW_META_ANALYSIS in scores
+            and StudyDesign.SYSTEMATIC_REVIEW_META_ANALYSIS not in title_review_designs
+            and (
+                StudyDesign.SYSTEMATIC_REVIEW in title_review_designs
+                or StudyDesign.META_ANALYSIS in title_review_designs
+            )
+        ):
+            scores[StudyDesign.SYSTEMATIC_REVIEW_META_ANALYSIS] += WEIGHT_TITLE
 
     # If title explicitly names an animal/cell model and has no PubMed human clinical pub_type,
     # prevent stray abstract mentions of "clinical trial" from overriding preclinical design.
     has_human_pub_type = any(
         ev.field == "publication_types" and ev.signal in {str(d) for d in HUMAN_CLINICAL_DESIGNS}
         for ev in evidence
-    )
-    review_in_title = any(
-        ev.field == "title" and ev.signal in REVIEW_DESIGNS for ev in evidence
     )
     if not has_human_pub_type and not review_in_title:
         title_is_animal = any(

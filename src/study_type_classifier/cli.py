@@ -113,7 +113,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 body_text = ""
                 if args.body_file:
-                    body_text = Path(args.body_file).expanduser().read_text(encoding="utf-8")
+                    body_text = Path(args.body_file).expanduser().read_text(
+                        encoding="utf-8", errors="replace"
+                    )
                 record = {
                     "title": args.title,
                     "abstract": args.abstract,
@@ -132,11 +134,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else Path(args.input_jsonl).expanduser().read_text(encoding="utf-8").splitlines()
             )
             items: list[dict[str, Any]] = []
-            for line in raw_lines:
+            for line_no, line in enumerate(raw_lines, start=1):
                 stripped = line.strip()
                 if not stripped:
                     continue
                 record = json.loads(stripped)
+                if not isinstance(record, dict):
+                    raise ValueError(f"Line {line_no}: JSONL item must be an object")
                 classified = _classify_record(record)
                 if "id" in record:
                     classified["id"] = record["id"]
@@ -150,7 +154,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         raise ValueError(f"Unknown command: {args.command}")
     except Exception as exc:
-        _emit_json({"ok": False, "error": str(exc)}, compact=compact, stream=sys.stderr)
+        if isinstance(exc, FileNotFoundError):
+            code = "file_not_found"
+        elif isinstance(exc, json.JSONDecodeError):
+            code = "invalid_json"
+        elif isinstance(exc, ValueError):
+            code = "invalid_input"
+        elif isinstance(exc, OSError):
+            code = "io_error"
+        else:
+            code = "unexpected_error"
+        _emit_json({"ok": False, "code": code, "error": str(exc)}, compact=compact, stream=sys.stderr)
         return 1
 
 
