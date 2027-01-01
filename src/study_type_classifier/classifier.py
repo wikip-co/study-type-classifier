@@ -407,6 +407,7 @@ def _detect_scope(
     return best_scope, scope_evidence
 
 
+# @lat: [[lat.md/operation#Distinguish design from scope]]
 def classify_study_type(
     *,
     title: str = "",
