@@ -31,37 +31,43 @@
       "id": "n0",
       "label": "Title and abstract",
       "icon": "programming.flowchart.Document",
-      "description": "Read study summary"
+      "description": "Abbreviation-safe filtering"
     },
     {
       "id": "n1",
       "label": "Body excerpt",
       "icon": "programming.flowchart.MultipleDocuments",
-      "description": "Add methods context"
+      "description": "Pre-reference body window"
     },
     {
       "id": "n2",
       "label": "Publication types",
       "icon": "azure.general.Tag",
-      "description": "Supply registry labels"
+      "description": "Supply design labels"
+    },
+    {
+      "id": "n7",
+      "label": "MeSH terms",
+      "icon": "azure.general.Tag",
+      "description": "Scope only (no as Topic)"
     },
     {
       "id": "n3",
       "label": "Weighted evidence",
       "icon": "azure.general.ControlsHorizontal",
-      "description": "Compare design cues"
+      "description": "Score design signals"
     },
     {
       "id": "n4",
       "label": "Scope detector",
       "icon": "azure.general.Search",
-      "description": "Identify populations"
+      "description": "Human, animal, cell, mixed"
     },
     {
       "id": "n5",
       "label": "Design selection",
       "icon": "custom.workflow.Collectors",
-      "description": "Resolve competing cues"
+      "description": "Title review precedence"
     },
     {
       "id": "n6",
@@ -92,7 +98,11 @@
       "to": "n4"
     },
     {
-      "from": "n3",
+      "from": "n7",
+      "to": "n4"
+    },
+    {
+      "from": "n5",
       "to": "n4"
     },
     {

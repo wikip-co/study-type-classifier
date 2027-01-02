@@ -3,10 +3,10 @@ flowchart TB
     n1{"Has publication types?"}
     n2(["Use text evidence alone"])
     n3["Score publication types"]
-    n4["Score title and excerpts"]
-    n5["Resolve best available design"]
-    n6(["Detect scope and emit result"])
-    n7(["Report invalid input"])
+    n4["Score title, filtered abstract & pre-ref body"]
+    n5["Resolve design (title review precedence)"]
+    n6(["Detect scope (incl. MeSH) & emit result"])
+    n7(["Emit structured error code"])
     n0 --> n1
     n1 -->|No| n2
     n1 -->|Yes| n3
@@ -19,4 +19,5 @@ flowchart TB
     classDef issue fill:#ffe7d8,stroke:#c95628,color:#81330a
     classDef check fill:#e4efff,stroke:#476fba,color:#103568
     class n1 check
+    class n7 issue
     class n6 pass
